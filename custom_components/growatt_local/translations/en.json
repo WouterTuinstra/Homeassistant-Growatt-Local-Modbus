@@ -100,6 +100,10 @@
     "entity_migration_frequency": {
       "title": "Failed to migrate entity",
       "description": "**Please resolve the issue manually:**\n{error}\nYou have two options:\n1. Remove the entity with the above mentioned entityID if you want to migrate the old entity.\n2. Remove EntityID '{entity_id}' if don't want to update the entity."
+    },
+    "modbus_version_missing": {
+      "title": "Restart required for {name}",
+      "description": "The modbus version of {name} couldn't be read because the device didn't respond (e.g. the inverter is off). Restart Home Assistant while the device is online so the modbus version can be stored.\nUntil then, sensors that depend on the modbus version (e.g. meter sensors) aren't available."
     }
   }
 }

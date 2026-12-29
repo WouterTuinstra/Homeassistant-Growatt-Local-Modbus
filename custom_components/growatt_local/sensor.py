@@ -48,6 +48,7 @@ from .const import (
     CONF_DC_STRING,
     CONF_FIRMWARE,
     CONF_METER_CONNECTED,
+    CONF_MODBUS_VERSION,
     CONF_SERIAL_NUMBER,
     CONF_POWER_SCAN_ENABLED,
     DOMAIN,
@@ -69,8 +70,9 @@ async def async_setup_entry(
     supported_key_names = coordinator.growatt_api.get_register_names()
 
     device_type = DeviceTypes(config_entry.data[CONF_TYPE])
-    meter_connected = config_entry.data.get(CONF_METER_CONNECTED, False)
-    modbus_version = (await coordinator.growatt_api.get_device_info()).modbus_version
+    meter_connected = config_entry.options.get(CONF_METER_CONNECTED, False)
+    # Modbus version can be missing when it couldn't be read during migration, a restart is required to read it.
+    modbus_version = config_entry.data.get(CONF_MODBUS_VERSION)
 
     if device_type in (DeviceTypes.INVERTER, DeviceTypes.INVERTER_315, DeviceTypes.INVERTER_120,
                        DeviceTypes.HYBRID_120, DeviceTypes.HYBRID_120_TL_XH):
@@ -109,7 +111,7 @@ async def async_setup_entry(
 
     if device_type in (DeviceTypes.INVERTER_120, DeviceTypes.HYBRID_120, DeviceTypes.HYBRID_120_TL_XH,
                        DeviceTypes.STORAGE_120):
-        if meter_connected and modbus_version >= 1.38:
+        if meter_connected and modbus_version is not None and modbus_version >= 1.38:
             for sensor in METER_SENSOR_TYPES:
                 if sensor.key not in supported_key_names:
                     continue
