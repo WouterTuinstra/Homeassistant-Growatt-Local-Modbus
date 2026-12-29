@@ -36,7 +36,7 @@ async def async_setup_entry(
     sensor_descriptions: list[GrowattSelectEntityDescription] = []
     supported_key_names = coordinator.growatt_api.get_register_names()
 
-    if config_entry.data.get(CONF_METER_CONNECTED, False):
+    if config_entry.options.get(CONF_METER_CONNECTED, False):
         for sensor in INVERTER_SELECT_TYPES_W_METER:
             if sensor.key not in supported_key_names:
                 continue

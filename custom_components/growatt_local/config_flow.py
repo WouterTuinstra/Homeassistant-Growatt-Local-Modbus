@@ -45,6 +45,7 @@ from .const import (
     CONF_INVERTER_POWER_CONTROL,
     CONF_SERIAL_NUMBER,
     CONF_FIRMWARE,
+    CONF_MODBUS_VERSION,
     ParityOptions,
     DOMAIN,
 )
@@ -77,7 +78,7 @@ class GrowattLocalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     """Config flow class."""
 
     VERSION = 1
-    MINOR_VERSION = 5
+    MINOR_VERSION = 6
 
     def __init__(self):
         """Initialise growatt server flow."""
@@ -479,12 +480,15 @@ class GrowattLocalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
         self.data[CONF_SERIAL_NUMBER] = device_info.serial_number
         self.data[CONF_FIRMWARE] = device_info.firmware
+        self.data[CONF_MODBUS_VERSION] = device_info.modbus_version
 
         options = {
             CONF_NAME: user_input.pop(CONF_NAME, ""),
             CONF_SCAN_INTERVAL: user_input.pop(CONF_SCAN_INTERVAL, 60),
             CONF_POWER_SCAN_ENABLED: user_input.pop(CONF_POWER_SCAN_ENABLED, False),
-            CONF_POWER_SCAN_INTERVAL: user_input.pop(CONF_POWER_SCAN_INTERVAL, 5)
+            CONF_POWER_SCAN_INTERVAL: user_input.pop(CONF_POWER_SCAN_INTERVAL, 5),
+            CONF_METER_CONNECTED: user_input.pop(CONF_METER_CONNECTED, False),
+            CONF_INVERTER_POWER_CONTROL: user_input.pop(CONF_INVERTER_POWER_CONTROL, False),
         }
 
         self.data.update(user_input)

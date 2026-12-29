@@ -1,7 +1,7 @@
 """The Growatt server PV inverter sensor integration."""
 import asyncio
 import logging
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from datetime import timedelta
 from typing import Any, Optional
 
@@ -50,6 +50,7 @@ from .const import (
     CONF_PARITY,
     CONF_STOPBITS,
     CONF_METER_CONNECTED,
+    CONF_MODBUS_VERSION,
     CONF_POWER_SCAN_ENABLED,
     CONF_POWER_SCAN_INTERVAL,
     CONF_INVERTER_POWER_CONTROL,
@@ -60,38 +61,69 @@ from .const import (
 _LOGGER = logging.getLogger(__name__)
 
 
+def create_growatt_device(data: Mapping[str, Any]) -> GrowattDevice | None:
+    """Create the Growatt device based on the config entry data."""
+
+    if data[CONF_LAYER] == CONF_SERIAL:
+        device_layer = GrowattSerial(
+            data[CONF_SERIAL_PORT],
+            data[CONF_BAUDRATE],
+            data[CONF_STOPBITS],
+            data[CONF_PARITY],
+            data[CONF_BYTESIZE],
+        )
+    elif data[CONF_LAYER] in (CONF_TCP, CONF_UDP):
+        device_layer = GrowattNetwork(
+            data[CONF_LAYER],
+            data[CONF_IP_ADDRESS],
+            data[CONF_PORT],
+            data[CONF_FRAME],
+        )
+    else:
+        _LOGGER.warning(
+            "Device layer %s is not supported right now",
+            data[CONF_LAYER],
+        )
+        return None
+
+    return GrowattDevice(
+        device_layer, DeviceTypes(data[CONF_TYPE]), data[CONF_ADDRESS]
+    )
+
+
 async def async_setup_entry(
     hass: HomeAssistant, entry: config_entries.ConfigEntry
 ) -> bool:
     """Load the saved entities."""
 
-    if entry.data[CONF_LAYER] == CONF_SERIAL:
-        device_layer = GrowattSerial(
-            entry.data[CONF_SERIAL_PORT],
-            entry.data[CONF_BAUDRATE],
-            entry.data[CONF_STOPBITS],
-            entry.data[CONF_PARITY],
-            entry.data[CONF_BYTESIZE],
-        )
-    elif entry.data[CONF_LAYER] in (CONF_TCP, CONF_UDP):
-        device_layer = GrowattNetwork(
-            entry.data[CONF_LAYER],
-            entry.data[CONF_IP_ADDRESS],
-            entry.data[CONF_PORT],
-            entry.data[CONF_FRAME],
-        )
-    else:
-        _LOGGER.warning(
-            "Device layer %s is not supported right now",
-            entry.data[CONF_LAYER],
-        )
+    if (device := create_growatt_device(entry.data)) is None:
         return False
 
-    device = GrowattDevice(
-        device_layer, DeviceTypes(entry.data[CONF_TYPE]), entry.data[CONF_ADDRESS]
-    )
-
     await device.connect()
+
+    if CONF_MODBUS_VERSION not in entry.data:
+        # The migration wasn't able to read the modbus version from the device (e.g. inverter was offline).
+        # Try once more, otherwise continue without it and notify the user a restart is required.
+        issue_id = f"modbus_version_missing_{entry.entry_id}"
+        try:
+            device_info = await device.get_device_info()
+        except Exception:
+            _LOGGER.warning("Unable to read the modbus version from the device, restart required when the device is online", exc_info=True)
+
+            issue_registry.async_create_issue(
+                hass,
+                DOMAIN,
+                issue_id,
+                is_fixable=False,
+                severity=issue_registry.IssueSeverity.WARNING,
+                translation_key="modbus_version_missing",
+                translation_placeholders={"name": entry.title},
+            )
+        else:
+            hass.config_entries.async_update_entry(
+                entry, data={**entry.data, CONF_MODBUS_VERSION: device_info.modbus_version}
+            )
+            issue_registry.async_delete_issue(hass, DOMAIN, issue_id)
 
     coordinator = GrowattLocalCoordinator(
         hass,
@@ -176,8 +208,27 @@ async def async_migrate_entry(hass, config_entry: ConfigEntry):
             # Added Meter Connected option in naming options of config entity
             new_options[CONF_METER_CONNECTED] = False
 
+        if config_entry.minor_version < 6:
+            # The config flow stored meter connected and inverter power control in 'data' while they're read from 'options'.
+            # Copy them to 'options' unless already set by the OptionsFlow, keeping 'data' for backwards compatibility.
+            for item in (CONF_METER_CONNECTED, CONF_INVERTER_POWER_CONTROL):
+                new_options.setdefault(item, new_data.get(item, False))
 
-        hass.config_entries.async_update_entry(config_entry, data=new_data, options=new_options, minor_version=5, version=1)
+            # Store the modbus version in the config entry so the device doesn't need to respond during setup.
+            # When the device can't be reached right now it will be tried once more during setup.
+            device = None
+            try:
+                if (device := create_growatt_device(new_data)) is not None:
+                    await device.connect()
+                    new_data[CONF_MODBUS_VERSION] = (await device.get_device_info()).modbus_version
+            except Exception:
+                _LOGGER.warning("Unable to read the modbus version from the device during migration, trying again during setup", exc_info=True)
+            finally:
+                if device is not None:
+                    device.close()
+
+
+        hass.config_entries.async_update_entry(config_entry, data=new_data, options=new_options, minor_version=6, version=1)
 
     _LOGGER.debug("Migration to configuration version %s.%s successful", config_entry.version, config_entry.minor_version)
 

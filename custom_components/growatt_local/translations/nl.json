@@ -93,5 +93,11 @@
         }
       }
     }
+  },
+  "issues": {
+    "modbus_version_missing": {
+      "title": "Herstart vereist voor {name}",
+      "description": "De modbus versie van {name} kon niet worden uitgelezen omdat het apparaat niet reageerde (bijv. de omvormer staat uit). Herstart Home Assistant wanneer het apparaat online is zodat de modbus versie kan worden opgeslagen.\nTot die tijd zijn sensoren die afhankelijk zijn van de modbus versie (bijv. meter sensoren) niet beschikbaar."
+    }
   }
 }

@@ -25,6 +25,7 @@ CONF_INVERTER_POWER_CONTROL = "inverter_power_control"
 
 CONF_SERIAL_NUMBER = "serial_number"
 CONF_FIRMWARE = "firmware"
+CONF_MODBUS_VERSION = "modbus_version"
 
 
 class ParityOptions(StrEnum):
