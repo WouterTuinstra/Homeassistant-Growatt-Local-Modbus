@@ -16,7 +16,10 @@ from pymodbus.client.serial import AsyncModbusSerialClient
 from pymodbus.client.tcp import AsyncModbusTcpClient
 from pymodbus.client.udp import AsyncModbusUdpClient
 from pymodbus.framer import FramerType
-from pymodbus.pdu import ModbusPDU
+try:
+    from pymodbus.pdu import ModbusPdu as ModbusPDU
+except ImportError:  # pymodbus 3.16 and earlier
+    from pymodbus.pdu import ModbusPDU
 
 from .device_type.base import (
     GrowattDeviceRegisters,

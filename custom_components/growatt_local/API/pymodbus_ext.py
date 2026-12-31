@@ -2,23 +2,39 @@
 Extension for pymodbus with custom modbus function codes.
 """
 from pymodbus.client.mixin import ModbusClientMixin, T
-from pymodbus.pdu.decoders import DecodePDU
-from pymodbus.pdu.register_message import ReadInputRegistersRequest, ReadInputRegistersResponse
 
+try:
+    # pymodbus 3.17 and later use one PDU class for request and response.
+    from pymodbus.pdu import DefinePDU
+    from pymodbus.pdu.data_message import PDUreadInputRegisters
+except ImportError:
+    from pymodbus.pdu.decoders import DecodePDU
+    from pymodbus.pdu.register_message import ReadInputRegistersRequest, ReadInputRegistersResponse
 
-class ReadMeterRegistersRequest(ReadInputRegistersRequest):
-    """ReadMeterRegistersRequest."""
+    class ReadMeterRegistersRequest(ReadInputRegistersRequest):
+        """ReadMeterRegistersRequest."""
 
-    function_code = 0x20
+        function_code = 0x20
 
+    class ReadMeterRegistersResponse(ReadInputRegistersResponse):
+        """ReadMeterRegistersResponse."""
 
-class ReadMeterRegistersResponse(ReadInputRegistersResponse):
-    """ReadMeterRegistersResponse."""
+        function_code = 0x20
 
-    function_code = 0x20
+    DecodePDU.add_pdu(ReadMeterRegistersRequest, ReadMeterRegistersResponse)
 
+    def _meter_request(address: int, count: int, device_id: int):
+        return ReadMeterRegistersRequest(address=address, count=count, dev_id=device_id)
+else:
+    @DefinePDU.add
+    class PDUreadMeterRegisters(PDUreadInputRegisters):
+        """PDUreadMeterRegisters."""
 
-DecodePDU.add_pdu(ReadMeterRegistersRequest, ReadMeterRegistersResponse)
+        function_code = 0x20
+
+    def _meter_request(address: int, count: int, device_id: int):
+        return PDUreadMeterRegisters(True, device_id, address=address, count=count)
+
 
 def read_meter_registers(self,
                          address: int,
@@ -41,6 +57,6 @@ def read_meter_registers(self,
     Registers are addressed starting at zero.
     Therefore devices that specify 1-16 are addressed as 0-15.
     """
-    return self.execute(no_response_expected, ReadMeterRegistersRequest(address=address, count=count, dev_id=device_id))
+    return self.execute(no_response_expected, _meter_request(address, count, device_id))
 
 ModbusClientMixin.read_meter_registers = read_meter_registers  # ty:ignore[unresolved-attribute]
